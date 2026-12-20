@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin - Syed Sahorin</title>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-storage-compat.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',sans-serif}
+body{background:linear-gradient(160deg,#0f2027,#2c5364);min-height:100vh;padding:15px;color:#fff}
+h2{text-align:center;margin:10px 0 5px} p.sub{text-align:center;color:#aaa;font-size:13px;margin-bottom:18px}
+.grid{display:grid;grid-template-columns:1fr;gap:14px;max-width:500px;margin:auto}
+.v-card{background:#fff;color:#111;border-radius:18px;overflow:hidden;padding:12px}
+.v-card video{width:100%;border-radius:12px;background:#000}
+.v-card .photos{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:8px}
+.v-card .photos img{width:100%;border-radius:8px;aspect-ratio:1/1;object-fit:cover;cursor:pointer}
+.v-card small{color:#666;font-size:12px}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.top b{font-size:14px} .badge{background:linear-gradient(90deg,#007CF0,#00C853);color:#fff;padding:4px 10px;border-radius:20px;font-size:11px}
+.dl-btn{display:block;width:100%;padding:12px;border:none;border-radius:12px;background:linear-gradient(90deg,#007CF0,#00B09B);color:#fff;font-size:14px;font-weight:800;cursor:pointer;margin-top:8px}
+.del-btn{display:block;width:100%;padding:12px;border:none;border-radius:12px;background:#FF3B30;color:#fff;font-size:14px;font-weight:800;cursor:pointer;margin-top:8px}
+.del-all{display:block;max-width:500px;margin:0 auto 18px;padding:13px;width:100%;border:none;border-radius:12px;background:#FF3B30;color:#fff;font-size:15px;font-weight:800;cursor:pointer}
+.hint{text-align:center;font-size:11px;color:#888;margin-top:4px}
+</style>
+</head>
+<body>
+<h2>👀 Admin - Visitors</h2>
+<p class="sub">ছবিতে চাপ দিলে ডাউনলোড • ভিডিও ডাউনলোড • Delete করতে পারবা</p>
+<button class="del-all" onclick="deleteAll()">🗑️ সব Visitor একসাথে Delete করুন</button>
+<div class="grid" id="list"><p style="text-align:center">লোড হচ্ছে...</p></div>
+
+<script>
+const firebaseConfig = { apiKey: "AIzaSyDujor_SW73t_pd6-J99cPog_k_SLY4_SY", authDomain: "ai-offline-f86e4.firebaseapp.com", projectId: "ai-offline-f86e4", storageBucket: "ai-offline-f86e4.firebasestorage.app", messagingSenderId: "367370279172", appId: "1:367370279172:web:02e9d13e5c06401bb81851" };
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+const storage = firebase.storage();
+
+async function downloadFile(url, filename){
+  try{
+    const res = await fetch(url);
+    const blob = await res.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  } catch(e){ window.open(url, '_blank'); }
+}
+
+// একটা Visitor Delete
+async function deleteOne(docId, videoUrl){
+  if(!confirm("এই Visitor-এর ছবি + ভিডিও Delete করবো?")){
+    return;
+  }
+  try{
+    // 1. ভিডিও Storage থেকে Delete
+    if(videoUrl){
+      try{ await storage.refFromURL(videoUrl).delete(); }catch(e){}
+    }
+    // 2. Firestore থেকে Delete
+    await db.collection("visitors").doc(docId).delete();
+    alert("✅ Delete হয়ে গেছে!");
+  }catch(e){ alert("Error: " + e.message); }
+}
+
+// সব Delete
+async function deleteAll(){
+  if(!confirm("সব Visitor-এর সব ছবি + ভিডিও Delete করবো? এইটা ফেরত আসবে না!")){
+    return;
+  }
+  const snap = await db.collection("visitors").get();
+  for(const doc of snap.docs){
+    const data = doc.data();
+    if(data.videoUrl){
+      try{ await storage.refFromURL(data.videoUrl).delete(); }catch(e){}
+    }
+    await db.collection("visitors").doc(doc.id).delete();
+  }
+  alert("✅ সব Delete হয়ে গেছে!");
+}
+
+db.collection("visitors").orderBy("time","desc").onSnapshot(snap=>{
+  let h=""; let idx = 0;
+  snap.forEach(d=>{
+    idx++;
+    const data = d.data();
+    const time = data.time ? data.time.toDate().toLocaleString() : '';
+    let photosHtml = "";
+    if(data.photos){
+      data.photos.forEach((p,i)=>{
+        photosHtml += `<img src="${p}" title="ডাউনলোড করতে চাপ দিন" onclick="downloadFile('${p}', 'photo-${idx}-${i+1}.jpg')">`;
+      });
+    }
+    let videoHtml = "";
+    if(data.videoUrl){
+      videoHtml = `<video src="${data.videoUrl}" controls playsinline></video>
+      <button class="dl-btn" onclick="downloadFile('${data.videoUrl}', 'video-${idx}.webm')">⬇️ ভিডিও ডাউনলোড করুন</button>`;
+    }
+    h+=`<div class="v-card">
+      <div class="top"><b>👤 Visitor ${idx}</b><span class="badge">NEW</span></div>
+      ${videoHtml}
+      <div class="photos">${photosHtml}</div>
+      <p class="hint">👆 ছবিতে চাপ দিলে ছবি ডাউনলোড হবে</p>
+      <button class="del-btn" onclick="deleteOne('${d.id}', '${data.videoUrl || ''}')">🗑️ এই Visitor-কে Delete করুন</button>
+      <small>🕒 ${time}</small>
+    </div>`;
+  });
+  document.getElementById('list').innerHTML = h || "<p style='text-align:center'>এখনো কেউ নাই</p>";
+});
+</script>
+</body>
+</html>
